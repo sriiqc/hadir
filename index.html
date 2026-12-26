@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Kehadiran guru</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f3f6f5;color:#16302b;padding:20px 18px 32px}
+main{max-width:440px;margin:0 auto}
+.k{font-size:15px;color:#4b635d;margin:6px 0 2px}
+h1{font-size:40px;line-height:1.1;margin:0 0 18px}
+.siapa{background:#fff;border:1px solid #d3dedb;border-radius:12px;padding:16px;margin-bottom:18px}
+.siapa b{display:block;font-size:21px;margin-bottom:4px}
+.siapa span{font-size:18px}
+button{font:inherit;cursor:pointer}
+.tukar{display:block;margin-top:12px;background:none;border:0;color:#0b5d4b;text-decoration:underline;font-size:16px;padding:8px 0}
+.aksi{width:100%;min-height:92px;border-radius:14px;font-size:28px;font-weight:bold;margin-bottom:14px;border:3px solid #0b5d4b;background:#fff;color:#0b5d4b}
+.aksi.utama{background:#0b5d4b;color:#fff}
+.aksi:disabled{opacity:.55}
+label{display:block;font-weight:bold;font-size:17px;margin:14px 0 6px}
+select{width:100%;font-size:18px;padding:14px 12px;border:1px solid #8fa39d;border-radius:10px;background:#fff;color:inherit}
+.simpan{width:100%;min-height:58px;margin-top:20px;border:0;border-radius:12px;background:#0b5d4b;color:#fff;font-size:19px;font-weight:bold}
+.mesej{border-radius:12px;padding:16px;font-size:18px;line-height:1.4;margin-bottom:18px}
+.ok{background:#d9efe3;color:#0c4a2c}.salah{background:#fbe0dc;color:#7c1d12}
+.mesej b{display:block;font-size:26px}
+.nota{font-size:14px;color:#4b635d;line-height:1.5}
+[hidden]{display:none!important}
+</style></head><body><main>
+<p class="k">Kehadiran guru</p><h1 id="kelas"></h1>
+<div id="mesej" class="mesej" role="status" hidden></div>
+<section id="pilih" hidden>
+  <label for="guru">Nama guru</label><select id="guru"></select>
+  <label for="subjek">Subjek untuk kelas ini</label><select id="subjek"></select>
+  <button class="simpan" id="simpan">Simpan pilihan saya</button>
+  <p class="nota">Pilihan disimpan dalam telefon ini. Selepas ini anda hanya perlu tekan MASUK atau KELUAR.</p>
+</section>
+<section id="rekod" hidden>
+  <div class="siapa"><b id="nguru"></b><span id="nsubjek"></span><button class="tukar" id="tukar">Tukar nama atau subjek</button></div>
+  <button class="aksi" id="masuk">MASUK</button>
+  <button class="aksi" id="keluar">KELUAR</button>
+</section>
+</main>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbzYmv8er2ZArVVgZIo6ZsXxYuNpgpabEZWp9XjK3Y0y0EMBaOYHVBG8zUzYDC2uFOMyfw/exec';
+var Q = new URLSearchParams(location.search).get('q') || '';
+var D = { kelas: '', guru: [], subjek: [] };
+function panggil(p) {
+  p.q = Q;
+  var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 25000);
+  return fetch(API, { method: 'POST', body: JSON.stringify(p), credentials: 'omit', signal: had.signal })
+    .then(function (r) { return r.json(); })
+    .catch(function () { throw new Error('Tiada sambungan. Semak internet dan cuba lagi.'); })
+    .then(function (r) { if (r.ralat) throw new Error(r.ralat); return r; })
+    .finally(function () { clearTimeout(jam); });
+}
+var KUNCI = 'kehadiranGuru';
+var $ = function (i) { return document.getElementById(i); };
+var simpanan = {}, boleh = true;
+try { simpanan = JSON.parse(localStorage.getItem(KUNCI) || '{}') || {}; } catch (e) { boleh = false; }
+simpanan.subjek = simpanan.subjek || {}; simpanan.akhir = simpanan.akhir || {};
+if (!simpanan.kod) simpanan.kod = Array.from({length: 6}, function () { return 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]; }).join('');
+function tulis() { try { localStorage.setItem(KUNCI, JSON.stringify(simpanan)); } catch (e) { boleh = false; } }
+function mesej(jenis, besar, kecil) {
+  var m = $('mesej'); m.className = 'mesej ' + jenis; m.textContent = '';
+  if (besar) { var b = document.createElement('b'); b.textContent = besar; m.appendChild(b); }
+  m.appendChild(document.createTextNode(kecil || '')); m.hidden = false;
+}
+function isi(el, senarai, dipilih) {
+  el.textContent = ''; el.add(new Option('Pilih', ''));
+  senarai.forEach(function (x) { el.add(new Option(x, x, false, x === dipilih)); });
+}
+function hariIni() { return new Date().toDateString(); }
+function papar(paksaPilih) {
+  $('kelas').textContent = D.kelas || 'QR tidak lengkap';
+  if (!D.kelas) { mesej('salah', '', 'Sila imbas semula QR yang ditampal di kelas.'); return; }
+  var g = simpanan.guru, s = simpanan.subjek[D.kelas];
+  var sedia = D.guru.indexOf(g) >= 0 && D.subjek.indexOf(s) >= 0;
+  $('pilih').hidden = sedia && !paksaPilih; $('rekod').hidden = !$('pilih').hidden;
+  if (!$('pilih').hidden) { isi($('guru'), D.guru, g); isi($('subjek'), D.subjek, s); return; }
+  $('nguru').textContent = g; $('nsubjek').textContent = s;
+  var a = simpanan.akhir[D.kelas], dalam = a && a.t === 'Masuk' && a.h === hariIni();
+  $('masuk').classList.toggle('utama', !dalam); $('keluar').classList.toggle('utama', !!dalam);
+}
+$('simpan').onclick = function () {
+  if (!$('guru').value || !$('subjek').value) { mesej('salah', '', 'Pilih nama guru dan subjek dahulu.'); return; }
+  simpanan.guru = $('guru').value; simpanan.subjek[D.kelas] = $('subjek').value; tulis();
+  $('mesej').hidden = true; papar();
+  if (!boleh) mesej('salah', '', 'Telefon ini tidak membenarkan simpanan, jadi pilihan perlu dibuat semula setiap kali.');
+};
+$('tukar').onclick = function () { $('mesej').hidden = true; papar(true); };
+function hantar(t) {
+  $('masuk').disabled = $('keluar').disabled = true; mesej('ok', '', 'Sedang merekod...');
+  panggil({ buat: 'rekod', guru: simpanan.guru, subjek: simpanan.subjek[D.kelas], tindakan: t, kod: simpanan.kod }).then(function (r) {
+    simpanan.akhir[D.kelas] = { t: t, h: hariIni() }; tulis();
+    mesej('ok', t.toUpperCase() + ' ' + r.jam, r.ulang ? 'Sudah direkod sebentar tadi. Tiada rekod baharu ditambah.' : 'Berjaya direkod untuk ' + D.kelas + '.');
+    papar();
+  }).catch(function (e) {
+    mesej('salah', 'Belum disahkan', e.message);
+  }).finally(function () { $('masuk').disabled = $('keluar').disabled = false; });
+}
+$('masuk').onclick = function () { hantar('Masuk'); };
+$('keluar').onclick = function () { hantar('Keluar'); };
+simpanan.senarai = simpanan.senarai || {};
+if (!Q) papar();
+else {
+  if (simpanan.senarai[Q]) { D = simpanan.senarai[Q]; papar(); }
+  else mesej('ok', '', 'Sedang membuka...');
+  panggil({ buat: 'senarai' }).then(function (r) {
+    var baru = JSON.stringify(r) !== JSON.stringify(D), kosong = !D.kelas;
+    D = r; simpanan.senarai[Q] = r; tulis();
+    if (kosong) $('mesej').hidden = true;
+    if (kosong || (baru && $('pilih').hidden)) papar();
+  }).catch(function (e) { if (!D.kelas || /QR/.test(e.message)) { $('pilih').hidden = $('rekod').hidden = true; mesej('salah', '', e.message); } });
+}
+</script></body></html>
