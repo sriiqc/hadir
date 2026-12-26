@@ -157,7 +157,7 @@ function paparEdit() {
       if (lain.length) s.appendChild(el('small', 'Sudah ada: ' + lain.join(', ')));
       l.appendChild(c); l.appendChild(s); d.appendChild(l);
     });
-    d.open = k.kelas === D.kelas || k.subjek.some(saya); kira(); w.appendChild(d);
+    d.open = k.kelas === D.kelas; kira(); w.appendChild(d);
   });
   $('edit').hidden = false;
 }
