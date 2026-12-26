@@ -90,7 +90,7 @@ function tulis() { try { localStorage.setItem(KUNCI, JSON.stringify(M)); } catch
 function hariIni() { return new Date().toDateString(); }
 function panggil(p) {
   p.q = Q; p.kod = M.kod;
-  var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 30000);
+  var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 60000);
   return fetch(API, { method: 'POST', body: JSON.stringify(p), credentials: 'omit', signal: had.signal })
     .then(function (r) { return r.json(); })
     .catch(function () { throw new Error('Tiada sambungan. Semak internet dan cuba lagi.'); })
