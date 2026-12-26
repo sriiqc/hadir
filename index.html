@@ -22,27 +22,52 @@ select{width:100%;font-size:18px;padding:14px 12px;border:1px solid #8fa39d;bord
 .mesej b{display:block;font-size:26px}
 .nota{font-size:14px;color:#4b635d;line-height:1.5}
 [hidden]{display:none!important}
+.pil{display:block;width:100%;text-align:left;background:#fff;border:2px solid #b9c9c4;border-radius:12px;padding:16px;font-size:19px;font-weight:bold;color:inherit;margin-bottom:10px}
+.pil small{display:block;font-size:15px;font-weight:normal;color:#4b635d;margin-top:3px}
+.pil[aria-pressed=true]{border-color:#0b5d4b;background:#e3f1ec;box-shadow:inset 0 0 0 1px #0b5d4b}
+.t{font-weight:bold;font-size:17px;margin:4px 0 10px}
+.dua{width:100%;min-height:58px;border:2px solid #0b5d4b;border-radius:12px;background:#fff;color:#0b5d4b;font-size:19px;font-weight:bold;margin-bottom:6px}
+#masuk{margin-top:8px}
 </style></head><body><main>
 <p class="k">Kehadiran guru</p><h1 id="kelas"></h1>
 <div id="mesej" class="mesej" role="status" hidden></div>
-<section id="pilih" hidden>
-  <label for="guru">Nama guru</label><select id="guru"></select>
-  <label for="subjek">Subjek untuk kelas ini</label><select id="subjek"></select>
-  <button class="simpan" id="simpan">Simpan pilihan saya</button>
-  <p class="nota">Pilihan disimpan dalam telefon ini. Selepas ini anda hanya perlu tekan MASUK atau KELUAR.</p>
+<button class="dua" id="semula" hidden>Cuba lagi</button>
+<section id="daftar" hidden>
+  <label for="guru">Nama anda</label><select id="guru"></select>
+  <button class="simpan" id="simpan">Ini nama saya</button>
+  <p class="nota">Nama ini akan dikunci pada telefon ini. Hanya HR boleh menukarnya.</p>
 </section>
 <section id="rekod" hidden>
-  <div class="siapa"><b id="nguru"></b><span id="nsubjek"></span><button class="tukar" id="tukar">Tukar nama atau subjek</button></div>
-  <button class="aksi" id="masuk">MASUK</button>
-  <button class="aksi" id="keluar">KELUAR</button>
+  <div class="siapa"><b id="nguru"></b><span id="nsubjek"></span></div>
+  <div id="mula">
+    <p class="t" id="tajuk"></p><div id="subjek"></div>
+    <button class="aksi utama" id="masuk">MASUK</button>
+    <button class="dua" id="ganti">Guru ganti</button>
+    <button class="tukar" id="balik">Kembali</button>
+    <button class="tukar" id="lupa">Terlupa imbas masuk? Rekod KELUAR sahaja</button>
+  </div>
+  <div id="tamat">
+    <button class="aksi utama" id="keluar">KELUAR</button>
+    <button class="tukar" id="baharu">Terlupa tekan KELUAR tadi? Mula sesi baharu</button>
+  </div>
 </section>
 </main>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbzYmv8er2ZArVVgZIo6ZsXxYuNpgpabEZWp9XjK3Y0y0EMBaOYHVBG8zUzYDC2uFOMyfw/exec';
-var Q = new URLSearchParams(location.search).get('q') || '';
-var D = { kelas: '', guru: [], subjek: [] };
+var KUNCI = 'kehadiranGuruV2', LAMA = 10 * 60000, dibuka = Date.now();
+var Q = new URLSearchParams(location.search).get('q') || '', imbas = !!Q;
+var $ = function (i) { return document.getElementById(i); };
+var D = null, pilihan = '', modGanti = false, giliran = 0, boleh = true, M = {};
+try { M = JSON.parse(localStorage.getItem(KUNCI) || '{}') || {}; } catch (e) { boleh = false; }
+M.data = M.data || {};
+if (!M.kod) {
+  M.kod = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (n) { return 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]; }).join('');
+  tulis();
+}
+function tulis() { try { localStorage.setItem(KUNCI, JSON.stringify(M)); } catch (e) { boleh = false; } }
+function hariIni() { return new Date().toDateString(); }
 function panggil(p) {
-  p.q = Q;
+  p.q = Q; p.kod = M.kod;
   var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 25000);
   return fetch(API, { method: 'POST', body: JSON.stringify(p), credentials: 'omit', signal: had.signal })
     .then(function (r) { return r.json(); })
@@ -50,63 +75,107 @@ function panggil(p) {
     .then(function (r) { if (r.ralat) throw new Error(r.ralat); return r; })
     .finally(function () { clearTimeout(jam); });
 }
-var KUNCI = 'kehadiranGuru';
-var $ = function (i) { return document.getElementById(i); };
-var simpanan = {}, boleh = true;
-try { simpanan = JSON.parse(localStorage.getItem(KUNCI) || '{}') || {}; } catch (e) { boleh = false; }
-simpanan.subjek = simpanan.subjek || {}; simpanan.akhir = simpanan.akhir || {};
-if (!simpanan.kod) simpanan.kod = Array.from({length: 6}, function () { return 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]; }).join('');
-function tulis() { try { localStorage.setItem(KUNCI, JSON.stringify(simpanan)); } catch (e) { boleh = false; } }
 function mesej(jenis, besar, kecil) {
   var m = $('mesej'); m.className = 'mesej ' + jenis; m.textContent = '';
   if (besar) { var b = document.createElement('b'); b.textContent = besar; m.appendChild(b); }
   m.appendChild(document.createTextNode(kecil || '')); m.hidden = false;
 }
-function isi(el, senarai, dipilih) {
-  el.textContent = ''; el.add(new Option('Pilih', ''));
-  senarai.forEach(function (x) { el.add(new Option(x, x, false, x === dipilih)); });
+function sorok() { $('daftar').hidden = $('rekod').hidden = $('semula').hidden = true; }
+function butang(teks, kecil) {
+  var b = document.createElement('button'); b.className = 'pil'; b.type = 'button'; b.textContent = teks;
+  if (kecil) { var k = document.createElement('small'); k.textContent = kecil; b.appendChild(k); }
+  b.setAttribute('aria-pressed', String(pilihan === teks));
+  b.onclick = function () { pilihan = teks; $('mesej').hidden = true; papar(); };
+  $('subjek').appendChild(b);
 }
-function hariIni() { return new Date().toDateString(); }
-function papar(paksaPilih) {
-  $('kelas').textContent = D.kelas || 'QR tidak lengkap';
-  if (!D.kelas) { mesej('salah', '', 'Sila imbas semula QR yang ditampal di kelas.'); return; }
-  var g = simpanan.guru, s = simpanan.subjek[D.kelas];
-  var sedia = D.guru.indexOf(g) >= 0 && D.subjek.indexOf(s) >= 0;
-  $('pilih').hidden = sedia && !paksaPilih; $('rekod').hidden = !$('pilih').hidden;
-  if (!$('pilih').hidden) { isi($('guru'), D.guru, g); isi($('subjek'), D.subjek, s); return; }
-  $('nguru').textContent = g; $('nsubjek').textContent = s;
-  var a = simpanan.akhir[D.kelas], dalam = a && a.t === 'Masuk' && a.h === hariIni();
-  $('masuk').classList.toggle('utama', !dalam); $('keluar').classList.toggle('utama', !!dalam);
+function papar() {
+  sorok(); $('kelas').textContent = D.kelas;
+  if (!D.nama) {
+    var g = $('guru'); g.textContent = ''; g.add(new Option('Pilih nama', ''));
+    D.guru.forEach(function (x) { g.add(new Option(x, x)); });
+    $('daftar').hidden = false; return;
+  }
+  $('rekod').hidden = false; $('nguru').textContent = D.nama;
+  var dalam = !!D.buka;
+  $('mula').hidden = dalam; $('tamat').hidden = !dalam;
+  $('nsubjek').textContent = dalam ? D.buka.subjek + ', masuk ' + D.buka.jam : '';
+  if (dalam) { $('baharu').hidden = !imbas; return; }
+  if (!modGanti && D.subjek.length === 1) pilihan = D.subjek[0];
+  $('subjek').textContent = '';
+  if (modGanti) D.ganti.forEach(function (x) { butang(x.subjek, 'Guru asal: ' + x.guru); });
+  else D.subjek.forEach(function (x) { butang(x); });
+  var ada = modGanti || D.subjek.length > 0;
+  $('tajuk').textContent = modGanti ? 'Guru ganti: pilih subjek' : ada ? (D.subjek.length > 1 ? 'Pilih subjek' : 'Subjek anda') : 'Anda tiada subjek dalam kelas ini.';
+  $('masuk').hidden = $('lupa').hidden = !ada; $('masuk').disabled = !pilihan;
+  $('ganti').hidden = modGanti || !D.ganti.length; $('balik').hidden = !modGanti;
 }
-$('simpan').onclick = function () {
-  if (!$('guru').value || !$('subjek').value) { mesej('salah', '', 'Pilih nama guru dan subjek dahulu.'); return; }
-  simpanan.guru = $('guru').value; simpanan.subjek[D.kelas] = $('subjek').value; tulis();
-  $('mesej').hidden = true; papar();
-  if (!boleh) mesej('salah', '', 'Telefon ini tidak membenarkan simpanan, jadi pilihan perlu dibuat semula setiap kali.');
-};
-$('tukar').onclick = function () { $('mesej').hidden = true; papar(true); };
-function hantar(t) {
-  $('masuk').disabled = $('keluar').disabled = true; mesej('ok', '', 'Sedang merekod...');
-  panggil({ buat: 'rekod', guru: simpanan.guru, subjek: simpanan.subjek[D.kelas], tindakan: t, kod: simpanan.kod }).then(function (r) {
-    simpanan.akhir[D.kelas] = { t: t, h: hariIni() }; tulis();
-    mesej('ok', t.toUpperCase() + ' ' + r.jam, r.ulang ? 'Sudah direkod sebentar tadi. Tiada rekod baharu ditambah.' : 'Berjaya direkod untuk ' + D.kelas + '.');
-    papar();
+function terima(r) {
+  D = r; M.data[Q] = { kelas: r.kelas, nama: r.nama, subjek: r.subjek, ganti: r.ganti, guru: r.guru };
+  if (M.buka && M.buka.q === Q && !r.buka) delete M.buka;
+  tulis();
+  var sah = (r.subjek || []).concat((r.ganti || []).map(function (x) { return x.subjek; }));
+  if (sah.indexOf(pilihan) < 0) pilihan = '';
+}
+function muat() {
+  var n = ++giliran;
+  panggil({ buat: 'senarai' }).then(function (r) {
+    if (n !== giliran) return;
+    terima(r); $('mesej').hidden = true; papar();
   }).catch(function (e) {
-    mesej('salah', 'Belum disahkan', e.message);
-  }).finally(function () { $('masuk').disabled = $('keluar').disabled = false; });
+    if (n !== giliran) return;
+    if (D && !/QR/.test(e.message)) return;
+    sorok(); mesej('salah', '', e.message); $('semula').hidden = /QR/.test(e.message);
+  });
+}
+function hantar(t) {
+  if (t === 'Masuk' && Date.now() - dibuka > LAMA) {
+    sorok(); mesej('salah', 'Imbas semula', 'Halaman ini sudah lama dibuka. Imbas semula QR di kelas.'); return;
+  }
+  if (!D.buka && !pilihan) { mesej('salah', '', 'Pilih subjek dahulu.'); return; }
+  giliran++;
+  var semua = document.querySelectorAll('#rekod button'), s = D.buka ? D.buka.subjek : pilihan;
+  semua.forEach(function (b) { b.disabled = true; }); mesej('ok', '', 'Sedang merekod...');
+  panggil({ buat: 'rekod', subjek: s, tindakan: t }).then(function (r) {
+    semua.forEach(function (b) { b.disabled = false; });
+    imbas = false; history.replaceState(null, '', location.pathname);
+    if (t === 'Masuk') {
+      D.buka = { subjek: r.subjek, jam: r.jam };
+      M.buka = { q: Q, kelas: D.kelas, nama: D.nama, subjek: r.subjek, jam: r.jam, h: hariIni() }; tulis();
+      papar(); mesej('ok', 'MASUK ' + r.jam, 'Berjaya direkod untuk ' + D.kelas + '. Tekan KELUAR apabila kelas tamat.');
+    } else {
+      delete M.buka; tulis(); sorok();
+      mesej('ok', 'KELUAR ' + r.jam, 'Selesai untuk ' + D.kelas + ' (' + r.subjek + '). Imbas QR untuk kelas seterusnya.');
+    }
+  }).catch(function (e) {
+    semua.forEach(function (b) { b.disabled = false; }); mesej('salah', 'Belum disahkan', e.message);
+  });
 }
 $('masuk').onclick = function () { hantar('Masuk'); };
-$('keluar').onclick = function () { hantar('Keluar'); };
-simpanan.senarai = simpanan.senarai || {};
-if (!Q) papar();
-else {
-  if (simpanan.senarai[Q]) { D = simpanan.senarai[Q]; papar(); }
-  else mesej('ok', '', 'Sedang membuka...');
-  panggil({ buat: 'senarai' }).then(function (r) {
-    var baru = JSON.stringify(r) !== JSON.stringify(D), kosong = !D.kelas;
-    D = r; simpanan.senarai[Q] = r; tulis();
-    if (kosong) $('mesej').hidden = true;
-    if (kosong || (baru && $('pilih').hidden)) papar();
-  }).catch(function (e) { if (!D.kelas || /QR/.test(e.message)) { $('pilih').hidden = $('rekod').hidden = true; mesej('salah', '', e.message); } });
+$('keluar').onclick = $('lupa').onclick = function () { hantar('Keluar'); };
+$('ganti').onclick = function () { modGanti = true; pilihan = ''; $('mesej').hidden = true; papar(); };
+$('balik').onclick = function () { modGanti = false; pilihan = ''; $('mesej').hidden = true; papar(); };
+$('baharu').onclick = function () { giliran++; D.buka = null; pilihan = ''; $('mesej').hidden = true; papar(); };
+$('semula').onclick = function () { $('semula').hidden = true; mesej('ok', '', 'Sedang membuka...'); muat(); };
+$('simpan').onclick = function () {
+  var g = $('guru').value;
+  if (!g) { mesej('salah', '', 'Pilih nama anda dahulu.'); return; }
+  $('simpan').disabled = true; giliran++; mesej('ok', '', 'Sedang mendaftar...');
+  panggil({ buat: 'daftar', guru: g }).then(function (r) {
+    terima(r); $('mesej').hidden = true; papar();
+    if (!boleh) mesej('salah', '', 'Aplikasi ini tidak menyimpan data. Imbas guna kamera biasa supaya nama anda diingat.');
+  }).catch(function (e) { mesej('salah', '', e.message); }).finally(function () { $('simpan').disabled = false; });
+};
+if (Q) {
+  var c = M.data[Q];
+  if (c && c.nama) {
+    D = c; D.buka = M.buka && M.buka.q === Q && M.buka.h === hariIni() ? { subjek: M.buka.subjek, jam: M.buka.jam } : null;
+    papar();
+  } else mesej('ok', '', 'Sedang membuka...');
+  muat();
+} else if (M.buka && M.buka.h === hariIni()) {
+  Q = M.buka.q; D = { kelas: M.buka.kelas, nama: M.buka.nama, subjek: [], ganti: [], buka: { subjek: M.buka.subjek, jam: M.buka.jam } };
+  papar();
+} else {
+  $('kelas').textContent = 'Imbas QR'; mesej('ok', '', 'Imbas QR yang ditampal di kelas untuk mula.');
 }
 </script></body></html>
