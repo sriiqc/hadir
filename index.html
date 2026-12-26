@@ -28,6 +28,16 @@ select{width:100%;font-size:18px;padding:14px 12px;border:1px solid #8fa39d;bord
 .t{font-weight:bold;font-size:17px;margin:4px 0 10px}
 .dua{width:100%;min-height:58px;border:2px solid #0b5d4b;border-radius:12px;background:#fff;color:#0b5d4b;font-size:19px;font-weight:bold;margin-bottom:6px}
 #masuk{margin-top:8px}
+.baris{display:flex;flex-wrap:wrap;gap:0 22px}
+.baris .tukar{margin-top:6px}
+details{background:#fff;border:1px solid #c9d6d2;border-radius:12px;margin-bottom:10px;overflow:hidden}
+summary{padding:15px 16px;font-size:18px;font-weight:bold;cursor:pointer}
+summary span{font-weight:normal;color:#4b635d;font-size:15px;margin-left:6px}
+.tk{display:flex;align-items:center;gap:14px;margin:0;padding:13px 16px;border-top:1px solid #e3eae8;font-size:18px;font-weight:normal}
+.tk input{width:24px;height:24px;flex:none;margin:0;accent-color:#0b5d4b}
+.tk small{display:block;font-size:14px;color:#4b635d;margin-top:2px}
+.amaran{background:#fff3d6;border-radius:12px;padding:16px;font-size:17px;line-height:1.4;margin:14px 0}
+.amaran ul{margin:8px 0 12px;padding-left:22px}
 </style></head><body><main>
 <p class="k">Kehadiran guru</p><h1 id="kelas"></h1>
 <div id="mesej" class="mesej" role="status" hidden></div>
@@ -35,10 +45,22 @@ select{width:100%;font-size:18px;padding:14px 12px;border:1px solid #8fa39d;bord
 <section id="daftar" hidden>
   <label for="guru">Nama anda</label><select id="guru"></select>
   <button class="simpan" id="simpan">Ini nama saya</button>
-  <p class="nota">Nama ini akan dikunci pada telefon ini. Hanya HR boleh menukarnya.</p>
+  <button class="tukar" id="batalNama">Batal</button>
+  <p class="nota" id="notaNama"></p>
+</section>
+<section id="edit" hidden>
+  <p class="t" id="tajukEdit"></p>
+  <p class="nota">Tanda subjek yang anda ajar dalam setiap kelas. Perubahan terpakai untuk semua QR.</p>
+  <div id="senaraiKelas"></div>
+  <div class="amaran" id="amaran" role="alert" hidden><b>Subjek ini sudah ada guru:</b><ul id="senaraiAmaran"></ul>Anda masih boleh teruskan. Nama guru itu tidak dibuang.
+    <button class="simpan" id="teruskan">Teruskan</button><button class="tukar" id="semak">Semak semula</button></div>
+  <button class="simpan" id="simpanEdit">Simpan</button>
+  <button class="tukar" id="batalEdit">Batal</button>
+  <button class="tukar" id="gantiSahaja">Saya guru ganti sahaja</button>
 </section>
 <section id="rekod" hidden>
-  <div class="siapa"><b id="nguru"></b><span id="nsubjek"></span></div>
+  <div class="siapa"><b id="nguru"></b><span id="nsubjek"></span>
+    <div class="baris"><button class="tukar" id="bukaEdit">Edit subjek dan kelas</button><button class="tukar" id="tukarNama">Tukar nama</button></div></div>
   <div id="mula">
     <p class="t" id="tajuk"></p><div id="subjek"></div>
     <button class="aksi utama" id="masuk">MASUK</button>
@@ -57,18 +79,18 @@ var API = 'https://script.google.com/macros/s/AKfycbzYmv8er2ZArVVgZIo6ZsXxYuNpgp
 var KUNCI = 'kehadiranGuruV2', LAMA = 10 * 60000, dibuka = Date.now();
 var Q = new URLSearchParams(location.search).get('q') || '', imbas = !!Q;
 var $ = function (i) { return document.getElementById(i); };
-var D = null, pilihan = '', modGanti = false, giliran = 0, boleh = true, M = {};
+var D = null, pilih = null, skrin = '', modGanti = false, setup = false, giliran = 0, boleh = true, M = {};
 try { M = JSON.parse(localStorage.getItem(KUNCI) || '{}') || {}; } catch (e) { boleh = false; }
-M.data = M.data || {};
+if (M.v !== 3) { M.v = 3; M.data = {}; }
 if (!M.kod) {
   M.kod = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (n) { return 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]; }).join('');
-  tulis();
 }
+tulis();
 function tulis() { try { localStorage.setItem(KUNCI, JSON.stringify(M)); } catch (e) { boleh = false; } }
 function hariIni() { return new Date().toDateString(); }
 function panggil(p) {
   p.q = Q; p.kod = M.kod;
-  var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 25000);
+  var had = new AbortController(), jam = setTimeout(function () { had.abort(); }, 30000);
   return fetch(API, { method: 'POST', body: JSON.stringify(p), credentials: 'omit', signal: had.signal })
     .then(function (r) { return r.json(); })
     .catch(function () { throw new Error('Tiada sambungan. Semak internet dan cuba lagi.'); })
@@ -80,41 +102,72 @@ function mesej(jenis, besar, kecil) {
   if (besar) { var b = document.createElement('b'); b.textContent = besar; m.appendChild(b); }
   m.appendChild(document.createTextNode(kecil || '')); m.hidden = false;
 }
-function sorok() { $('daftar').hidden = $('rekod').hidden = $('semula').hidden = true; }
-function butang(teks, kecil) {
-  var b = document.createElement('button'); b.className = 'pil'; b.type = 'button'; b.textContent = teks;
-  if (kecil) { var k = document.createElement('small'); k.textContent = kecil; b.appendChild(k); }
-  b.setAttribute('aria-pressed', String(pilihan === teks));
-  b.onclick = function () { pilihan = teks; $('mesej').hidden = true; papar(); };
+function el(jenis, teks, kelas) { var e = document.createElement(jenis); if (teks) e.textContent = teks; if (kelas) e.className = kelas; return e; }
+function sorok() { $('daftar').hidden = $('edit').hidden = $('rekod').hidden = $('semula').hidden = true; }
+function dalamKelas(k) { return ((D.semua || []).filter(function (x) { return x.kelas === k; })[0] || { subjek: [] }).subjek; }
+function saya(x) { return x.guru.indexOf(D.nama) >= 0; }
+function adaSubjek() { return (D.semua || []).some(function (k) { return k.subjek.some(saya); }); }
+function butang(subjek, asal, kecil) {
+  var b = el('button', subjek, 'pil'); b.type = 'button';
+  if (kecil) b.appendChild(el('small', kecil));
+  b.setAttribute('aria-pressed', String(!!pilih && pilih.subjek === subjek && pilih.asal === asal));
+  b.onclick = function () { pilih = { subjek: subjek, asal: asal }; $('mesej').hidden = true; papar(); };
   $('subjek').appendChild(b);
 }
 function papar() {
   sorok(); $('kelas').textContent = D.kelas;
-  if (!D.nama) {
-    var g = $('guru'); g.textContent = ''; g.add(new Option('Pilih nama', ''));
-    D.guru.forEach(function (x) { g.add(new Option(x, x)); });
-    $('daftar').hidden = false; return;
-  }
+  if (!D.nama || skrin === 'nama') { paparNama(); return; }
+  if (skrin === 'edit') { paparEdit(); return; }
   $('rekod').hidden = false; $('nguru').textContent = D.nama;
   var dalam = !!D.buka;
   $('mula').hidden = dalam; $('tamat').hidden = !dalam;
   $('nsubjek').textContent = dalam ? D.buka.subjek + ', masuk ' + D.buka.jam : '';
+  $('bukaEdit').hidden = !D.semua; $('tukarNama').hidden = dalam || !D.guru;
   if (dalam) { $('baharu').hidden = !imbas; return; }
-  if (!modGanti && D.subjek.length === 1) pilihan = D.subjek[0];
+  var K = dalamKelas(D.kelas), milik = K.filter(saya);
+  if (!modGanti && milik.length === 1) pilih = { subjek: milik[0].subjek, asal: '' };
   $('subjek').textContent = '';
-  if (modGanti) D.ganti.forEach(function (x) { butang(x.subjek, 'Guru asal: ' + x.guru); });
-  else D.subjek.forEach(function (x) { butang(x); });
-  var ada = modGanti || D.subjek.length > 0;
-  $('tajuk').textContent = modGanti ? 'Guru ganti: pilih subjek' : ada ? (D.subjek.length > 1 ? 'Pilih subjek' : 'Subjek anda') : 'Anda tiada subjek dalam kelas ini.';
-  $('masuk').hidden = $('lupa').hidden = !ada; $('masuk').disabled = !pilihan;
-  $('ganti').hidden = modGanti || !D.ganti.length; $('balik').hidden = !modGanti;
+  if (modGanti) K.forEach(function (x) {
+    if (!x.guru.length) butang(x.subjek, '', 'Belum ada guru tetap');
+    x.guru.forEach(function (g) { butang(x.subjek, g, g === D.nama ? g + ' (anda)' : g); });
+  }); else milik.forEach(function (x) { butang(x.subjek, ''); });
+  var ada = modGanti || milik.length > 0;
+  $('tajuk').textContent = modGanti ? 'Guru ganti: pilih subjek' : ada ? (milik.length > 1 ? 'Pilih subjek' : 'Subjek anda') : 'Anda tiada subjek dalam kelas ini.';
+  $('masuk').hidden = $('lupa').hidden = !ada; $('masuk').disabled = !pilih;
+  $('ganti').hidden = modGanti || !K.length; $('balik').hidden = !modGanti;
+}
+function paparNama() {
+  var g = $('guru'); g.textContent = ''; g.add(new Option('Pilih nama', ''));
+  D.guru.forEach(function (x) { if (x !== D.nama) g.add(new Option(x, x)); });
+  $('batalNama').hidden = !D.nama;
+  $('notaNama').textContent = D.nama ? 'Nama sekarang: ' + D.nama + '. Pertukaran nama direkod untuk semakan HR.' : 'Telefon ini akan mengingati nama anda.';
+  $('daftar').hidden = false;
+}
+function paparEdit() {
+  $('tajukEdit').textContent = (setup ? 'Setup awal: ' : 'Edit: ') + D.nama;
+  $('amaran').hidden = true; $('simpanEdit').hidden = false; $('batalEdit').hidden = setup; $('gantiSahaja').hidden = !setup || adaSubjek();
+  var w = $('senaraiKelas'); w.textContent = '';
+  D.semua.forEach(function (k) {
+    var d = el('details'), r = el('summary', k.kelas), n = el('span'); r.appendChild(n); d.appendChild(r);
+    var kira = function () { var c = d.querySelectorAll('input:checked').length; n.textContent = c ? c + ' subjek' : ''; };
+    k.subjek.forEach(function (x) {
+      var l = el('label', '', 'tk'), c = el('input'), s = el('span', x.subjek);
+      c.type = 'checkbox'; c.checked = saya(x); c.dataset.k = k.kelas; c.dataset.s = x.subjek; c.onchange = kira;
+      var lain = x.guru.filter(function (y) { return y !== D.nama; });
+      if (lain.length) s.appendChild(el('small', 'Sudah ada: ' + lain.join(', ')));
+      l.appendChild(c); l.appendChild(s); d.appendChild(l);
+    });
+    d.open = k.kelas === D.kelas || k.subjek.some(saya); kira(); w.appendChild(d);
+  });
+  $('edit').hidden = false;
 }
 function terima(r) {
-  D = r; M.data[Q] = { kelas: r.kelas, nama: r.nama, subjek: r.subjek, ganti: r.ganti, guru: r.guru };
+  if (M.nama !== r.nama) { M.data = {}; M.nama = r.nama; }
+  D = r; M.data[Q] = { kelas: r.kelas, nama: r.nama, guru: r.guru, semua: r.semua };
   if (M.buka && M.buka.q === Q && !r.buka) delete M.buka;
   tulis();
-  var sah = (r.subjek || []).concat((r.ganti || []).map(function (x) { return x.subjek; }));
-  if (sah.indexOf(pilihan) < 0) pilihan = '';
+  if (pilih && !dalamKelas(D.kelas).some(function (x) { return x.subjek === pilih.subjek; })) pilih = null;
+  if (D.nama && !adaSubjek() && !modGanti && !D.buka && skrin !== 'nama') { skrin = 'edit'; setup = true; }
 }
 function muat() {
   var n = ++giliran;
@@ -127,16 +180,15 @@ function muat() {
     sorok(); mesej('salah', '', e.message); $('semula').hidden = /QR/.test(e.message);
   });
 }
+function kunciButang(k) { document.querySelectorAll('main button').forEach(function (b) { b.disabled = k; }); }
 function hantar(t) {
-  if (t === 'Masuk' && Date.now() - dibuka > LAMA) {
+  if (!D.buka && Date.now() - dibuka > LAMA) {
     sorok(); mesej('salah', 'Imbas semula', 'Halaman ini sudah lama dibuka. Imbas semula QR di kelas.'); return;
   }
-  if (!D.buka && !pilihan) { mesej('salah', '', 'Pilih subjek dahulu.'); return; }
-  giliran++;
-  var semua = document.querySelectorAll('#rekod button'), s = D.buka ? D.buka.subjek : pilihan;
-  semua.forEach(function (b) { b.disabled = true; }); mesej('ok', '', 'Sedang merekod...');
-  panggil({ buat: 'rekod', subjek: s, tindakan: t }).then(function (r) {
-    semua.forEach(function (b) { b.disabled = false; });
+  if (!D.buka && !pilih) { mesej('salah', '', 'Pilih subjek dahulu.'); return; }
+  giliran++; kunciButang(true); mesej('ok', '', 'Sedang merekod...');
+  panggil({ buat: 'rekod', subjek: D.buka ? D.buka.subjek : pilih.subjek, tindakan: t, ganti: !D.buka && modGanti, asal: D.buka ? '' : pilih.asal }).then(function (r) {
+    kunciButang(false);
     imbas = false; history.replaceState(null, '', location.pathname);
     if (t === 'Masuk') {
       D.buka = { subjek: r.subjek, jam: r.jam };
@@ -146,34 +198,61 @@ function hantar(t) {
       delete M.buka; tulis(); sorok();
       mesej('ok', 'KELUAR ' + r.jam, 'Selesai untuk ' + D.kelas + ' (' + r.subjek + '). Imbas QR untuk kelas seterusnya.');
     }
+    scrollTo(0, 0);
   }).catch(function (e) {
-    semua.forEach(function (b) { b.disabled = false; }); mesej('salah', 'Belum disahkan', e.message);
+    kunciButang(false); mesej('salah', 'Belum disahkan', e.message); scrollTo(0, 0);
   });
 }
+function simpanSet(teruskan) {
+  var ajar = Array.from(document.querySelectorAll('#senaraiKelas input:checked')).map(function (c) { return [c.dataset.k, c.dataset.s]; });
+  if (!ajar.length) { mesej('salah', '', 'Tanda sekurang-kurangnya satu subjek.'); scrollTo(0, 0); return; }
+  giliran++; kunciButang(true); mesej('ok', '', 'Sedang menyimpan...');
+  panggil({ buat: 'set', ajar: ajar, teruskan: teruskan }).then(function (r) {
+    kunciButang(false); $('mesej').hidden = true;
+    if (r.amaran) {
+      var u = $('senaraiAmaran'); u.textContent = '';
+      r.amaran.forEach(function (x) { u.appendChild(el('li', x.subjek + ', ' + x.kelas + ': ' + x.guru)); });
+      $('amaran').hidden = false; $('simpanEdit').hidden = true; $('amaran').scrollIntoView({ block: 'center' }); return;
+    }
+    M.data = {}; skrin = ''; setup = false; pilih = null; modGanti = false; dibuka = Date.now();
+    terima(r); papar(); mesej('ok', '', 'Kelas dan subjek anda sudah disimpan.'); scrollTo(0, 0);
+  }).catch(function (e) { kunciButang(false); mesej('salah', '', e.message); scrollTo(0, 0); });
+}
+function ke(f) { return function () { giliran++; $('mesej').hidden = true; f(); papar(); scrollTo(0, 0); }; }
 $('masuk').onclick = function () { hantar('Masuk'); };
 $('keluar').onclick = $('lupa').onclick = function () { hantar('Keluar'); };
-$('ganti').onclick = function () { modGanti = true; pilihan = ''; $('mesej').hidden = true; papar(); };
-$('balik').onclick = function () { modGanti = false; pilihan = ''; $('mesej').hidden = true; papar(); };
-$('baharu').onclick = function () { giliran++; D.buka = null; pilihan = ''; $('mesej').hidden = true; papar(); };
+$('ganti').onclick = ke(function () { modGanti = true; pilih = null; });
+$('balik').onclick = ke(function () { modGanti = false; pilih = null; if (!adaSubjek()) { skrin = 'edit'; setup = true; } });
+$('baharu').onclick = ke(function () { D.buka = null; pilih = null; });
+$('bukaEdit').onclick = ke(function () { skrin = 'edit'; setup = false; });
+$('batalEdit').onclick = ke(function () { skrin = ''; });
+$('gantiSahaja').onclick = ke(function () { skrin = ''; setup = false; modGanti = true; pilih = null; });
+$('tukarNama').onclick = ke(function () { skrin = 'nama'; });
+$('batalNama').onclick = ke(function () { skrin = ''; });
+$('simpanEdit').onclick = function () { simpanSet(false); };
+$('teruskan').onclick = function () { simpanSet(true); };
+$('semak').onclick = function () { $('amaran').hidden = true; $('simpanEdit').hidden = false; };
 $('semula').onclick = function () { $('semula').hidden = true; mesej('ok', '', 'Sedang membuka...'); muat(); };
 $('simpan').onclick = function () {
-  var g = $('guru').value;
+  var g = $('guru').value, pertama = !D.nama;
   if (!g) { mesej('salah', '', 'Pilih nama anda dahulu.'); return; }
-  $('simpan').disabled = true; giliran++; mesej('ok', '', 'Sedang mendaftar...');
+  giliran++; kunciButang(true); mesej('ok', '', 'Sedang menyimpan...');
   panggil({ buat: 'daftar', guru: g }).then(function (r) {
-    terima(r); $('mesej').hidden = true; papar();
+    kunciButang(false); $('mesej').hidden = true;
+    delete M.buka; skrin = pertama ? 'edit' : ''; setup = pertama; pilih = null; modGanti = false;
+    terima(r); papar(); scrollTo(0, 0);
     if (!boleh) mesej('salah', '', 'Aplikasi ini tidak menyimpan data. Imbas guna kamera biasa supaya nama anda diingat.');
-  }).catch(function (e) { mesej('salah', '', e.message); }).finally(function () { $('simpan').disabled = false; });
+  }).catch(function (e) { kunciButang(false); mesej('salah', '', e.message); });
 };
 if (Q) {
   var c = M.data[Q];
   if (c && c.nama) {
     D = c; D.buka = M.buka && M.buka.q === Q && M.buka.h === hariIni() ? { subjek: M.buka.subjek, jam: M.buka.jam } : null;
-    papar();
+    if (D.buka || adaSubjek()) papar(); else { D = null; mesej('ok', '', 'Sedang membuka...'); }
   } else mesej('ok', '', 'Sedang membuka...');
   muat();
 } else if (M.buka && M.buka.h === hariIni()) {
-  Q = M.buka.q; D = { kelas: M.buka.kelas, nama: M.buka.nama, subjek: [], ganti: [], buka: { subjek: M.buka.subjek, jam: M.buka.jam } };
+  Q = M.buka.q; D = { kelas: M.buka.kelas, nama: M.buka.nama, buka: { subjek: M.buka.subjek, jam: M.buka.jam } };
   papar();
 } else {
   $('kelas').textContent = 'Imbas QR'; mesej('ok', '', 'Imbas QR yang ditampal di kelas untuk mula.');
